@@ -1,0 +1,4 @@
+mode = "drum"
+buffer_size = 512
+volume = 0.8
+sample_bank_path = "~/.config/musical_keyboard/samples"

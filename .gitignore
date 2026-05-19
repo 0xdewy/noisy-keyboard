@@ -1,0 +1,6 @@
+# Build artifacts
+/target/
+
+# Lockfile - commit Cargo.lock for binary crates
+# (comment out if you want reproducible builds via cargo update)
+# Cargo.lock
