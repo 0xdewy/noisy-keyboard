@@ -20,8 +20,8 @@ impl Cli {
     ) -> Self {
         let socket_path = dirs::config_dir()
             .unwrap_or_else(|| std::path::PathBuf::from("."))
-            .join("musical_keyboard")
-            .join("musical_keyboard.sock");
+            .join("noisy-keyboard")
+            .join("noisy-keyboard.sock");
 
         if let Some(parent) = socket_path.parent() {
             let _ = std::fs::create_dir_all(parent);

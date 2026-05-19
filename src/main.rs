@@ -49,15 +49,13 @@ impl AppState {
 }
 
 #[derive(Parser, Debug)]
-#[command(name = "musical_keyboard")]
+#[command(name = "noisy-keyboard")]
 #[command(about = "Keyboard sound generator — each key plays a different note")]
 struct Args {
     #[arg(long, help = "Run as daemon in background")]
     daemon: bool,
     #[arg(long, default_value = "512", help = "Audio buffer size in frames")]
     buffer_size: u32,
-    #[arg(long, help = "Path to sample bank directory")]
-    sample_bank_path: Option<PathBuf>,
     #[arg(long, help = "Path to config file")]
     config: Option<PathBuf>,
     #[arg(long, conflicts_with = "melodic_only", help = "Only play drum sounds")]
@@ -74,7 +72,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .or_else(|| {
             std::path::Path::new("config.toml").exists().then(|| std::path::PathBuf::from("config.toml"))
         })
-        .or_else(|| dirs::config_dir().map(|p| p.join("musical_keyboard").join("config.toml")));
+        .or_else(|| dirs::config_dir().map(|p| p.join("noisy-keyboard").join("config.toml")));
 
     let mut config = if let Some(ref path) = config_path {
         ConfigLoader::new(path).load().unwrap_or_else(|e| {
@@ -86,9 +84,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
 
     config.buffer_size = args.buffer_size;
-    if let Some(path) = args.sample_bank_path {
-        config.sample_bank_path = path;
-    }
 
     let sound_filter = if args.drums_only {
         Some(SoundFilter::DrumsOnly)
@@ -101,7 +96,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app_state = AppState::new(config, sound_filter)?;
 
     if args.daemon {
-        log::info!("starting musical_keyboard daemon...");
+        log::info!("starting noisy-keyboard daemon...");
         run_daemon(app_state);
     } else {
         run_foreground(app_state)?;
@@ -172,7 +167,7 @@ fn run_foreground(state: AppState) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    eprintln!("[main] musical_keyboard running. Press Ctrl+C to stop.");
+    eprintln!("[main] noisy-keyboard running. Press Ctrl+C to stop.");
 
     while !state.socket_shutdown.load(Ordering::SeqCst) {
         std::thread::sleep(std::time::Duration::from_millis(100));

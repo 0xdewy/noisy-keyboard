@@ -44,8 +44,6 @@ impl std::str::FromStr for Mode {
 #[derive(Clone, Debug)]
 pub struct Config {
     pub mode: Mode,
-    #[doc(hidden)]
-    pub sample_bank_path: std::path::PathBuf,
     pub buffer_size: u32,
     pub volume: f32,
 }
@@ -54,10 +52,6 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             mode: Mode::Drum,
-            sample_bank_path: dirs::config_dir()
-                .unwrap_or_else(|| std::path::PathBuf::from("."))
-                .join("musical_keyboard")
-                .join("samples"),
             buffer_size: 512,
             volume: 0.8,
         }
@@ -87,7 +81,6 @@ impl Config {
                     "mode" => { config.mode = val.parse().map_err(|e: String| e)?; }
                     "buffer_size" => { if let Ok(v) = val.parse() { config.buffer_size = v; } }
                     "volume" => { if let Ok(v) = val.parse::<f32>() { config.volume = v.clamp(0.0, 1.0); } }
-                    "sample_bank_path" => { config.sample_bank_path = Path::new(val).to_path_buf(); }
                     _ => {}
                 }
             }
@@ -104,8 +97,8 @@ impl Config {
 
     pub fn to_toml(&self) -> String {
         format!(
-            "mode = \"{}\"\nbuffer_size = {}\nvolume = {:.2}\nsample_bank_path = \"{}\"\n",
-            self.mode, self.buffer_size, self.volume, self.sample_bank_path.display()
+            "mode = \"{}\"\nbuffer_size = {}\nvolume = {:.2}\n",
+            self.mode, self.buffer_size, self.volume
         )
     }
 }

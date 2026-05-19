@@ -1,5 +1,5 @@
 [package]
-name = "musical_keyboard"
+name = "noisy-keyboard"
 version = "0.1.0"
 edition = "2021"
 
@@ -18,5 +18,5 @@ dirs = "5.0"
 libc = "0.2"
 
 [[bin]]
-name = "musical_keyboard"
+name = "noisy-keyboard"
 path = "src/main.rs"
