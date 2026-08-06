@@ -1,4 +1,5 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::SampleFormat;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, Receiver, channel};
@@ -35,10 +36,12 @@ impl SoundEngine {
         thread::spawn(move || {
             let result = audio_thread(rx, volume_thread, confirm_tx, active_thread);
             if let Err(e) = result {
-                log::error!("audio thread error: {}", e);
+                eprintln!("[audio] thread error: {}", e);
             }
         });
 
+        // If the audio thread fails to start it drops confirm_tx without sending,
+        // causing recv() to return Err — which map_err converts to a visible error.
         confirm_rx.recv().map_err(|_| "audio thread failed to start")?;
 
         Ok(Self { command_tx: tx, volume, active })
@@ -86,6 +89,79 @@ impl Drop for SoundEngine {
     }
 }
 
+fn build_stream(
+    device: &cpal::Device,
+    config: &cpal::SupportedStreamConfig,
+    ring: Arc<std::sync::Mutex<VecDeque<f32>>>,
+    volume: Arc<AtomicU32>,
+    channels: usize,
+) -> Result<cpal::Stream, Box<dyn std::error::Error>> {
+    let err_fn = |e: cpal::StreamError| eprintln!("[audio] stream error: {}", e);
+    let cfg: cpal::StreamConfig = config.clone().into();
+
+    let stream = match config.sample_format() {
+        SampleFormat::F32 => {
+            let vol_cb  = volume.clone();
+            let ring_cb = ring.clone();
+            device.build_output_stream(
+                &cfg,
+                move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
+                    let vol = vol_cb.load(Ordering::SeqCst) as f32 / 100.0;
+                    let mut q = ring_cb.lock().unwrap();
+                    for frame in out.chunks_mut(channels) {
+                        for ch in frame.iter_mut() {
+                            *ch = q.pop_front().unwrap_or(0.0) * vol;
+                        }
+                    }
+                },
+                err_fn,
+                None,
+            )?
+        }
+        SampleFormat::I16 => {
+            let vol_cb  = volume.clone();
+            let ring_cb = ring.clone();
+            device.build_output_stream(
+                &cfg,
+                move |out: &mut [i16], _: &cpal::OutputCallbackInfo| {
+                    let vol = vol_cb.load(Ordering::SeqCst) as f32 / 100.0;
+                    let mut q = ring_cb.lock().unwrap();
+                    for frame in out.chunks_mut(channels) {
+                        for ch in frame.iter_mut() {
+                            let s = q.pop_front().unwrap_or(0.0) * vol;
+                            *ch = (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16;
+                        }
+                    }
+                },
+                err_fn,
+                None,
+            )?
+        }
+        SampleFormat::U16 => {
+            let vol_cb  = volume.clone();
+            let ring_cb = ring.clone();
+            device.build_output_stream(
+                &cfg,
+                move |out: &mut [u16], _: &cpal::OutputCallbackInfo| {
+                    let vol = vol_cb.load(Ordering::SeqCst) as f32 / 100.0;
+                    let mut q = ring_cb.lock().unwrap();
+                    for frame in out.chunks_mut(channels) {
+                        for ch in frame.iter_mut() {
+                            let s = q.pop_front().unwrap_or(0.0) * vol;
+                            *ch = ((s.clamp(-1.0, 1.0) + 1.0) * 0.5 * u16::MAX as f32) as u16;
+                        }
+                    }
+                },
+                err_fn,
+                None,
+            )?
+        }
+        fmt => return Err(format!("unsupported sample format: {:?}", fmt).into()),
+    };
+
+    Ok(stream)
+}
+
 fn audio_thread(
     rx: Receiver<Command>,
     volume: Arc<AtomicU32>,
@@ -93,55 +169,40 @@ fn audio_thread(
     active: Arc<AtomicBool>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let host = cpal::default_host();
-    let device = match host.default_output_device() {
-        Some(d) => d,
-        None => {
-            confirm_tx.send(()).ok();
-            return Err("no output device".into());
-        }
-    };
 
-    let config = match device.default_output_config() {
-        Ok(c) => c,
-        Err(e) => {
-            confirm_tx.send(()).ok();
-            return Err(format!("audio config error: {}", e).into());
-        }
-    };
+    // No confirm_tx.send() in error paths here — dropping confirm_tx signals failure to new().
+    let device = host.default_output_device()
+        .ok_or("no output device available")?;
+
+    let config = device.default_output_config()
+        .map_err(|e| format!("could not get default output config: {}", e))?;
+
+    eprintln!(
+        "[audio] device: {}",
+        device.name().unwrap_or_else(|_| "unknown".to_string())
+    );
+    eprintln!(
+        "[audio] format: {:?}  rate: {} Hz  ch: {}",
+        config.sample_format(),
+        config.sample_rate().0,
+        config.channels()
+    );
 
     let sample_rate = config.sample_rate().0;
     let channels = config.channels() as usize;
 
-    let ring = Arc::new(std::sync::Mutex::new(VecDeque::with_capacity(RING_SIZE)));
-    let vol_cb = volume.clone();
-    let ring_cb = ring.clone();
+    let ring: Arc<std::sync::Mutex<VecDeque<f32>>> =
+        Arc::new(std::sync::Mutex::new(VecDeque::with_capacity(RING_SIZE)));
 
-    let stream = match device.build_output_stream(
-        &config.into(),
-        move |out: &mut [f32], _: &cpal::OutputCallbackInfo| {
-            let vol = vol_cb.load(Ordering::SeqCst) as f32 / 100.0;
-            let mut queue = ring_cb.lock().unwrap();
-            for frame in out.chunks_mut(channels) {
-                for ch in frame.iter_mut() {
-                    *ch = queue.pop_front().unwrap_or(0.0) * vol;
-                }
-            }
-        },
-        |e| log::error!("stream error: {}", e),
-        None,
-    ) {
-        Ok(s) => s,
-        Err(e) => {
-            confirm_tx.send(()).ok();
-            return Err(format!("stream build error: {}", e).into());
-        }
-    };
+    let stream = build_stream(&device, &config, ring.clone(), volume.clone(), channels)
+        .map_err(|e| format!("stream build error: {}", e))?;
 
     stream.play()?;
 
+    // Only send confirmation AFTER the stream is successfully playing.
     confirm_tx.send(())?;
 
-    log::info!("audio thread: {} Hz, {} ch", sample_rate, channels);
+    eprintln!("[audio] stream started  {} Hz  {} ch", sample_rate, channels);
 
     loop {
         match rx.recv() {
@@ -182,7 +243,7 @@ fn audio_thread(
                 stream.play().ok();
             }
             Ok(Command::Stop) | Err(std::sync::mpsc::RecvError) => {
-                log::info!("audio thread stopping");
+                eprintln!("[audio] thread stopping");
                 break;
             }
         }
