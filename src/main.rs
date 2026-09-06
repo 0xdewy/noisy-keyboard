@@ -30,8 +30,7 @@ pub struct AppState {
 impl AppState {
     pub fn new(config: Config, sound_filter: Option<SoundFilter>) -> Result<Self, Box<dyn std::error::Error>> {
         let synth = Arc::new(RwLock::new(MidiSynthesizer::new()));
-        let sound_engine = SoundEngine::new()?;
-        let se_owned = Arc::new(RwLock::new(sound_engine));
+        let se_owned = Arc::new(RwLock::new(SoundEngine::new()?));
         let dispatcher = Arc::new(RwLock::new(EventDispatcher::new(
             Arc::new(RwLock::new(config.clone())),
             se_owned.clone(),
@@ -68,13 +67,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     env_logger::init();
     let args = Args::parse();
 
-    let config_path = args.config
+    let mut config = if let Some(ref path) = args.config
         .or_else(|| {
             std::path::Path::new("config.toml").exists().then(|| std::path::PathBuf::from("config.toml"))
         })
-        .or_else(|| dirs::config_dir().map(|p| p.join("noisy-keyboard").join("config.toml")));
-
-    let mut config = if let Some(ref path) = config_path {
+        .or_else(|| dirs::config_dir().map(|p| p.join("noisy-keyboard").join("config.toml"))) {
         ConfigLoader::new(path).load().unwrap_or_else(|e| {
             log::warn!("config load failed (using default): {}", e);
             Config::default()
@@ -200,8 +197,7 @@ fn listen_socket(cli: Cli, shutdown: Arc<AtomicBool>) -> Result<(), Box<dyn std:
         match listener.accept() {
             Ok((mut stream, _)) => {
                 if let Ok(n) = stream.read(&mut buf) {
-                    let cmd = String::from_utf8_lossy(&buf[..n]);
-                    let resp = cli.handle_command(&cmd);
+                    let resp = cli.handle_command(&String::from_utf8_lossy(&buf[..n]));
                     let _ = stream.write_all(resp.as_bytes());
                 }
             }

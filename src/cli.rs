@@ -72,16 +72,12 @@ impl Cli {
                 };
                 format!(r#"{{"mode": "{}"}}"#, cfg.mode)
             }
-            "volume" => {
-                format!(r#"{{"volume": {:.2}}}"#, config.volume)
-            }
+            "volume" => format!(r#"{{"volume": {:.2}}}"#, config.volume),
             "quit" => {
                 self.socket_shutdown.store(true, Ordering::SeqCst);
                 r#"{"status": "shutting down"}"#.to_string()
             }
-            _ => {
-                format!(r#"{{"error": "unknown command: {}"}}"#, cmd)
-            }
+            _ => format!(r#"{{"error": "unknown command: {}"}}"#, cmd),
         }
     }
 }

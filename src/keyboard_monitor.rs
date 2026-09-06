@@ -134,7 +134,7 @@ impl Monitor {
             let callbacks = self.callbacks.clone();
             let path = device_path.clone();
 
-            let handle = std::thread::spawn(move || {
+            handles.push(std::thread::spawn(move || {
                 let mut device = match Device::open(&path) {
                     Ok(dev) => dev,
                     Err(e) => {
@@ -193,9 +193,7 @@ impl Monitor {
 
                 stopped.store(true, Ordering::SeqCst);
                 eprintln!("[keyboard] thread exiting for {}", path.display());
-            });
-
-            handles.push(handle);
+            }));
         }
 
         Ok(())

@@ -176,10 +176,9 @@ const SOLFEGGIO_MIDI: [u8; 18] = [
 ];
 
 pub fn note_params(keycode: u32) -> SynthParams {
-    let freq = midi_note_to_frequency(SOLFEGGIO_MIDI[(keycode % 18) as usize]);
     SynthParams {
         waveform: Waveform::Sine,
-        frequency: freq,
+        frequency: midi_note_to_frequency(SOLFEGGIO_MIDI[(keycode % 18) as usize]),
         duration_ms: 200,
         attack: 0.005,
         decay: 0.08,
@@ -190,10 +189,9 @@ pub fn note_params(keycode: u32) -> SynthParams {
 }
 
 pub fn chime_params(keycode: u32) -> SynthParams {
-    let freq = midi_note_to_frequency(SOLFEGGIO_MIDI[(keycode % 18) as usize]);
     SynthParams {
         waveform: Waveform::Sine,
-        frequency: freq,
+        frequency: midi_note_to_frequency(SOLFEGGIO_MIDI[(keycode % 18) as usize]),
         duration_ms: 180,
         attack: 0.006,
         decay: 0.10,
@@ -205,8 +203,7 @@ pub fn chime_params(keycode: u32) -> SynthParams {
 
 pub fn drum_params(keycode: u32) -> SynthParams {
     let base = SOLFEGGIO_HZ[(keycode % 9) as usize];
-    let octave_mults = [1.0, 1.5, 2.0, 3.0, 4.0];
-    let octave = octave_mults[(keycode % 5) as usize];
+    let octave = ([1.0, 1.5, 2.0, 3.0, 4.0])[(keycode % 5) as usize];
     let freq = base * octave;
     let waveform = match keycode % 4 {
         0 => Waveform::Noise,

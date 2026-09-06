@@ -34,8 +34,7 @@ impl SoundEngine {
         let active_thread = active.clone();
 
         thread::spawn(move || {
-            let result = audio_thread(rx, volume_thread, confirm_tx, active_thread);
-            if let Err(e) = result {
+            if let Err(e) = audio_thread(rx, volume_thread, confirm_tx, active_thread) {
                 eprintln!("[audio] thread error: {}", e);
             }
         });
@@ -99,7 +98,7 @@ fn build_stream(
     let err_fn = |e: cpal::StreamError| eprintln!("[audio] stream error: {}", e);
     let cfg: cpal::StreamConfig = config.clone().into();
 
-    let stream = match config.sample_format() {
+    Ok(match config.sample_format() {
         SampleFormat::F32 => {
             let vol_cb  = volume.clone();
             let ring_cb = ring.clone();
@@ -157,9 +156,7 @@ fn build_stream(
             )?
         }
         fmt => return Err(format!("unsupported sample format: {:?}", fmt).into()),
-    };
-
-    Ok(stream)
+    })
 }
 
 fn audio_thread(
@@ -209,8 +206,7 @@ fn audio_thread(
             Ok(Command::Play(sample)) => {
                 let vol = volume.load(Ordering::SeqCst) as f32 / 100.0;
                 let mut queue = ring.lock().unwrap();
-                let sample_channels = sample.channels as usize;
-                if sample_channels == 1 {
+                if (sample.channels as usize) == 1 {
                     for &s in &sample.data {
                         for _ in 0..channels {
                             if queue.len() < RING_SIZE { queue.push_back(s * vol); }
@@ -233,8 +229,7 @@ fn audio_thread(
                 }
             }
             Ok(Command::SetVolume(vol)) => {
-                let v = ((vol * 100.0).round() as u32).min(100);
-                volume.store(v, Ordering::SeqCst);
+                volume.store(((vol * 100.0).round() as u32).min(100), Ordering::SeqCst);
             }
             Ok(Command::Resume) => {
                 if !active.load(Ordering::SeqCst) {

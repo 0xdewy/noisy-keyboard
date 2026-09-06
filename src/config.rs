@@ -78,7 +78,7 @@ impl Config {
                 let key = key.trim();
                 let val = val.trim().trim_matches('"');
                 match key {
-                    "mode" => { config.mode = val.parse().map_err(|e: String| e)?; }
+                    "mode" => config.mode = val.parse().map_err(|e: String| e)?,
                     "buffer_size" => { if let Ok(v) = val.parse() { config.buffer_size = v; } }
                     "volume" => { if let Ok(v) = val.parse::<f32>() { config.volume = v.clamp(0.0, 1.0); } }
                     _ => {}
@@ -197,9 +197,7 @@ impl ConfigLoader {
                     Ok(Err(e)) => {
                         log::error!("notify error: {}", e);
                     }
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        continue;
-                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                         log::info!("config watcher channel disconnected");
                         break;

@@ -107,8 +107,7 @@ impl EventDispatcher {
             match filter {
                 SoundFilter::DrumsOnly => { self.play_drum(event.clone()); }
                 SoundFilter::MelodicOnly => {
-                    let mode = self.config.read().mode.clone();
-                    match mode {
+                    match self.config.read().mode.clone() {
                         crate::config::Mode::Melodic => self.play_note(event.clone()),
                         crate::config::Mode::Chime => self.play_chime(event.clone()),
                         crate::config::Mode::Drum => {},
@@ -240,7 +239,6 @@ impl EventDispatcher {
         for i in 0..(rise1_ms / sub_ms) {
             let t = i as f32 / (rise1_ms / sub_ms) as f32;
             let freq_i = 440.0 + (240.0 * t);
-            let env = 0.45 + (0.35 * t);
             let params = crate::synth::SynthParams {
                 waveform: crate::synth::Waveform::Sine,
                 frequency: freq_i,
@@ -249,7 +247,7 @@ impl EventDispatcher {
                 decay: 0.04,
                 sustain: 0.0,
                 release: 0.03,
-                velocity: env,
+                velocity: (0.45 + (0.35 * t)),
             };
             let seg = crate::synth::AudioSample::render(&params, sample_rate);
             combined_data.extend_from_slice(&seg.data);
@@ -258,7 +256,6 @@ impl EventDispatcher {
         for i in 0..(rise2_ms / sub_ms) {
             let t = i as f32 / (rise2_ms / sub_ms) as f32;
             let freq_i = 680.0 + (440.0 * t);
-            let env = 0.8 + (0.15 * t);
             let params = crate::synth::SynthParams {
                 waveform: crate::synth::Waveform::Sine,
                 frequency: freq_i,
@@ -267,7 +264,7 @@ impl EventDispatcher {
                 decay: 0.025,
                 sustain: 0.0,
                 release: 0.025,
-                velocity: env,
+                velocity: (0.8 + (0.15 * t)),
             };
             let seg = crate::synth::AudioSample::render(&params, sample_rate);
             combined_data.extend_from_slice(&seg.data);
@@ -343,8 +340,7 @@ impl EventDispatcher {
         }
 
         // Normalize dry to 0.75 peak — headroom for reverb
-        let dry_peak = dry.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
-        let scale = 0.75 / dry_peak.max(1.0);
+        let scale = 0.75 / dry.iter().fold(0.0f32, |m, &s| m.max(s.abs())).max(1.0);
         for s in &mut dry {
             *s *= scale;
         }
@@ -494,12 +490,6 @@ impl EventDispatcher {
             let vibrato = (2.0 * std::f32::consts::PI * vibrato_rate * t * (total_ms as f32 / 1000.0) + phase_drift).sin() * vibrato_depth;
             let freq_i = base_freq + vibrato;
 
-            let vel = if i < attack_segments {
-                0.5 * (i as f32 / attack_segments as f32).min(1.0)
-            } else {
-                0.5
-            };
-
             let params = crate::synth::SynthParams {
                 waveform: crate::synth::Waveform::Sine,
                 frequency: freq_i,
@@ -508,7 +498,11 @@ impl EventDispatcher {
                 decay: 0.04,
                 sustain: 0.0,
                 release: 0.02,
-                velocity: vel,
+                velocity: (if i < attack_segments {
+                0.5 * (i as f32 / attack_segments as f32).min(1.0)
+            } else {
+                0.5
+            }),
             };
             let seg = crate::synth::AudioSample::render(&params, sample_rate);
             combined_data.extend_from_slice(&seg.data);
